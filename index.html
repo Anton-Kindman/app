@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Планировщик">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Планировщик</title>
+<style id="zs">
+@font-face{font-family:Onest;font-weight:100 900;font-display:swap;src:url(onest-latin-wght-normal.woff2) format('woff2')}
+@font-face{font-family:Onest;font-weight:100 900;font-display:swap;src:url(onest-cyrillic-wght-normal.woff2) format('woff2');unicode-range:U+0D,U+20,U+A0,U+301,U+401-40C,U+40E-44F,U+451-45C,U+45E-45F,U+490-491,U+4B0-4B1,U+2116}
+html{--a:#fff;--b:#131B3A;--c:#5B6584;--d:#EEF1F7;--e:#fff;color-scheme:light}
+html[data-theme=dark]{--a:#0E1430;--b:#F2F4FA;--c:#A3ADCB;--d:#1C2547;--e:#0E1430;color-scheme:dark}
+html,body{margin:0;background:var(--a);color:var(--b);font:16px/1.45 Onest,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+#z{box-sizing:border-box;max-width:440px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 72px) 22px calc(env(safe-area-inset-bottom) + 30px)}
+#z *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+#z i{display:block;width:22px;height:22px;border-radius:50%;background:#FF6A00}
+#z h1{font-size:40px;font-weight:600;letter-spacing:-.04em;line-height:1.1;margin:22px 0 10px}
+#z p{color:var(--c);font-size:17px;margin:0 0 26px;text-wrap:balance}
+#z .f{display:block;font-weight:600;margin:0 0 8px}
+#zp{width:100%;min-height:58px;background:var(--d);color:var(--b);border:2px solid transparent;border-radius:18px;padding:12px 16px;font:17px Onest,-apple-system,sans-serif;outline:0}
+#zp:focus{border-color:var(--b)}
+#z .s{display:flex;align-items:center;gap:12px;min-height:48px;margin-top:6px;cursor:pointer}
+#z .s input{width:22px;height:22px;margin:0 0 0 2px;appearance:none;-webkit-appearance:none;border:2px solid var(--b);border-radius:7px;background:none}
+#z .s input:checked{background:var(--b);box-shadow:inset 0 0 0 3px var(--a)}
+#z .e{color:var(--b);background:var(--d);border-radius:14px;padding:12px 16px;font-size:16px;font-weight:500;margin:8px 0 0}
+#z .e:empty{display:none}
+#z button{display:block;width:100%;min-height:60px;border:0;border-radius:30px;background:var(--b);color:var(--e);font:600 18px Onest,-apple-system,sans-serif;margin-top:14px;cursor:pointer}
+#z button:focus-visible,#z .s input:focus-visible{outline:3px solid #FF6A00;outline-offset:2px}
+#z button.o{background:var(--d);color:var(--b)}
+#z button[disabled]{opacity:.55}
+</style>
+</head>
+<body>
+<script>
+(() => {
+const PRE = 'planner-v4-', SIDE = 'side';
+const by = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const te = new TextEncoder(), gcm = (i, a) => ({name:'AES-GCM', iv:by(i), additionalData:te.encode(a)});
+const db = (mode, f) => new Promise((ok, no) => {
+  const r = indexedDB.open('planner-v4', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('k');
+  r.onerror = () => no(r.error);
+  r.onsuccess = () => {
+    const d = r.result, t = d.transaction('k', mode), q = f(t.objectStore('k'));
+    t.oncomplete = () => { d.close(); ok(q.result); };
+    t.onabort = t.onerror = () => { d.close(); no(t.error); };
+  };
+});
+const mine = () => db('readonly', s => s.getAll());
+async function pick(p, ks){
+  for (const k of p.k) for (const x of ks) if (x.s === k.s && x.n === k.n){
+    let raw; try { raw = await crypto.subtle.decrypt(gcm(k.i, 'k' + p.f), x.key, by(k.w)); } catch(e){ continue; }
+    return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+  }
+  return null;
+}
+const body = async (p, key) => JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt(gcm(p.i, 'd' + p.f + p.b), key, by(p.d))));
+
+const R = document.documentElement, VID = PRE + 'vid';
+let v; try { v = localStorage.getItem(VID); } catch(e){}
+R.dataset.theme = v || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+document.querySelector('meta[name=theme-color]').content = R.dataset.theme === 'dark' ? '#0E1430' : '#FFFFFF';
+const chist = t => t.replace(/[\u200b-\u200d\u2060\ufeff\u00ad]/g, '').normalize('NFKC').replace(/[\u2018-\u201b\u2032]/g, "'").replace(/[\u201c-\u201f\u00ab\u00bb]/g, '"')
+  .replace(/[\u2010-\u2015\u2212-]+/g, '-').replace(/[ \t\r\n]+/g, ' ').replace(/^ | $/g, '');
+const SW = navigator.serviceWorker;
+const get = async () => { const r = await fetch('p.json', {cache:'no-cache'}); if (!r.ok) throw Error(r.status); return r.json(); };
+function run(b){
+  document.getElementById('zs').remove(); window.SBORKA = b.b;
+  const st = document.createElement('style'); st.textContent = b.c; document.head.append(st);
+  document.body.innerHTML = '<div id="app"></div><div id="over"></div>';
+  new MutationObserver(() => { try { localStorage.setItem(VID, R.dataset.theme); } catch(e){} }).observe(R, {attributes:true, attributeFilter:['data-theme']});
+  for (const t of b.j){ const s = document.createElement('script'); s.textContent = t; document.body.append(s); }
+}
+async function enter(p, text){
+  const pw = await crypto.subtle.importKey('raw', te.encode(chist(text)), 'PBKDF2', false, ['deriveKey']), was = new Set();
+  for (const k of p.k){
+    if (was.has(k.s + k.n)) continue; was.add(k.s + k.n);
+    const key = await crypto.subtle.deriveKey({name:'PBKDF2', hash:'SHA-256', salt:by(k.s), iterations:k.n}, pw, {name:'AES-GCM', length:256}, false, ['decrypt']);
+    const x = {s:k.s, n:k.n, key}, ck = await pick(p, [x]);
+    if (ck){ try { await db('readwrite', s => s.put(x, k.s)); } catch(e){} return ck; }
+  }
+  return null;
+}
+function ask(p, done, old){
+  document.body.innerHTML = `<form id="z"><i></i><h1>${old ? 'Новый пароль' : 'Планировщик'}</h1>
+<p>${old ? 'Вышло обновление, и пароль у него другой. Записи на месте.' : 'На этом устройстве пароль нужен один раз.'}</p>
+<input type="text" name="username" autocomplete="username" value="planner" hidden>
+<label class="f" for="zp">Пароль</label>
+<input id="zp" type="password" name="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go">
+<label class="s"><input type="checkbox">Показать пароль</label>
+<p class="e" role="alert"></p><button type="submit">Открыть</button>${old ? '<button type="button" class="o">Открыть прежнюю версию</button>' : ''}</form>`;
+  const z = document.getElementById('z'), f = z.querySelector('#zp'), err = z.querySelector('.e'), go = z.querySelector('[type=submit]');
+  const say = t => { err.textContent = t; };
+  z.querySelector('[type=checkbox]').onchange = e => { f.type = e.target.checked ? 'text' : 'password'; };
+  f.oninput = () => say('');
+  if (old) z.querySelector('.o').onclick = old;
+  if (!globalThis.crypto?.subtle){ say('Этот браузер не подходит. Обнови его или открой адрес, который начинается с https.'); go.disabled = true; }
+  z.onsubmit = async e => {
+    e.preventDefault(); if (go.disabled || !chist(f.value)) return;
+    say(''); go.disabled = true; go.textContent = 'Проверяю…';
+    let m = '';
+    try {
+      try { p = p || await get(); } catch(x){ m = 'Нет связи. Для первого входа нужен интернет.'; throw x; }
+      const ck = await enter(p, f.value);
+      if (!ck) m = 'Пароль не подошёл';
+      else { let b; try { b = await body(p, ck); } catch(x){ p = null; m = 'Файл скачался не целиком. Попробуй ещё раз.'; throw x; } f.value = ''; f.blur(); return done(b); }
+    } catch(x){ m = m || 'Не получилось открыть. Попробуй ещё раз.'; }
+    go.disabled = false; go.textContent = 'Открыть'; say(m); f.focus();
+  };
+}
+async function side(now){
+  for (const n of await caches.keys()) if (n.startsWith(PRE) && n !== PRE + now && await caches.match(new URL(SIDE, location.href).href, {cacheName:n})){
+    const r = await caches.match(new URL('p.json', location.href).href, {cacheName:n}); if (r) return r.json();
+  }
+  return null;
+}
+(async () => {
+  SW?.register('sw.js').catch(() => {});
+  let p, ks = [], b;
+  try { ks = await mine(); } catch(e){}
+  if (!ks.length) return ask(null, run);
+  try { p = await get(); const k = await pick(p, ks); if (k) b = await body(p, k); } catch(e){}
+  if (!b) return ask(p, run);
+  let N; try { N = await side(p.b); } catch(e){}
+  if (!N) return run(b);
+  const next = nb => { run(nb); SW?.getRegistration().then(r => r?.update()).catch(() => {}); };
+  try { const k = await pick(N, ks); if (k) return next(await body(N, k)); } catch(e){ return run(b); }
+  ask(N, next, () => run(b));
+})();
+})();
+</script>
+</body>
+</html>
